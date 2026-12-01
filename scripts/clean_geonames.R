@@ -1719,8 +1719,16 @@ harmonize_dates <- function(data, lookup_file) {
   }
   
   if ("start_date_IM_end" %in% names(result)) {
+    # A key (district + response + round) that the builder split into several campaign
+    # windows keeps each window's own date; the calendar date would give them all the
+    # same date and the duplicate filter below would collapse them again.
+    win_key <- intersect(c("country", "province", "district", "woreda", "woreda_code", "response", "roundNumber", "vaccine.type"), names(result))
     result <- result %>%
-      mutate(start_date_IM_end = coalesce(lookup_start_date_IM_end, safe_as_date(start_date_IM_end)))
+      group_by(across(all_of(win_key))) %>%
+      mutate(.n_win = n_distinct(safe_as_date(start_date_IM_end), na.rm = TRUE)) %>%
+      ungroup() %>%
+      mutate(start_date_IM_end = if_else(.n_win > 1L, safe_as_date(start_date_IM_end), coalesce(lookup_start_date_IM_end, safe_as_date(start_date_IM_end)))) %>%
+      select(-.n_win)
   } else if ("start_date" %in% names(result)) {
     result <- result %>%
       mutate(start_date_IM_end = coalesce(lookup_start_date_IM_end, safe_as_date(start_date)))
@@ -1782,6 +1790,9 @@ apply_final_transformations <- function(data, start_date = START_DATE) {
   
   # Ethiopia reports at woreda level (woreda / woreda_code columns); keep one row
   # per woreda. For every other country these columns are absent and the key is unchanged.
+  # The IM start date is part of the key: the repository builder now keeps one row per
+  # campaign window when a programme files several campaigns under one response code and
+  # round (DRC does this all year); without the date they would be collapsed to the first.
   woreda_part <- if ("woreda" %in% names(data)) {
     paste(data$woreda, if ("woreda_code" %in% names(data)) data$woreda_code else "")
   } else {
@@ -1797,6 +1808,7 @@ apply_final_transformations <- function(data, start_date = START_DATE) {
         response,
         roundNumber,
         `vaccine.type`,
+        as.character(start_date_IM_end),
         sep = "_"
       )
     ) %>%
