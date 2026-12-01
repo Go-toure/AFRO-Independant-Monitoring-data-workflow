@@ -3770,6 +3770,47 @@ prepare_chunked_arrow_stream <- function(input_file, file_name, active_hh_patter
   })
 }
 
+# ---------------------------------------------------------------------------
+# Campaign windows (every form except Nigeria 7178, which has its own processor)
+# ---------------------------------------------------------------------------
+# The aggregation key is Country/Region/District/Response/Vaccine.type/
+# roundNumber, with no date. A programme that keeps filing IM under one
+# response code and round number (DRC files every 2026 campaign under
+# DRC-2025-10-01_n-OPV_sNID / Rnd1) therefore gets ONE row per district for
+# the whole year: later campaigns are summed into the first one and dated at
+# its first record. A campaign window is a run of records of one key whose
+# dates are never more than IM_CAMPAIGN_GAP_DAYS apart; a longer silence
+# starts a new window and so a new row. Keys whose records are contiguous
+# keep exactly one row, as before. Set IM_SPLIT_CAMPAIGN_WINDOWS <- FALSE to
+# restore the previous behaviour.
+# The per-chunk partial tables are kept at month grain (im_ym) so that the
+# combine step still sees the dates; all aggregates stay sum()/min()/max(),
+# so the chunked result is the same as a single pass.
+IM_SPLIT_CAMPAIGN_WINDOWS <- TRUE
+IM_CAMPAIGN_GAP_DAYS <- 45L
+
+im_assign_campaign_windows <- function(df, key_cols, gap_days = IM_CAMPAIGN_GAP_DAYS) {
+  if (!isTRUE(IM_SPLIT_CAMPAIGN_WINDOWS) || nrow(df) == 0) {
+    df$im_win <- rep(1L, nrow(df))
+    return(df)
+  }
+  df %>%
+    group_by(across(all_of(key_cols))) %>%
+    arrange(start_date, .by_group = TRUE) %>%
+    mutate(
+      im_win = {
+        s <- suppressWarnings(as.numeric(start_date))
+        e <- suppressWarnings(as.numeric(end_date))
+        s[!is.finite(s)] <- NA_real_
+        e[!is.finite(e)] <- NA_real_
+        prev_end <- dplyr::lag(cummax(dplyr::coalesce(e, s, -Inf)))
+        new_win <- is.na(prev_end) | (!is.na(s) & (s - prev_end) > gap_days)
+        as.integer(cumsum(new_win))
+      }
+    ) %>%
+    ungroup()
+}
+
 process_im_chunk_to_partial <- function(data, file_name, qc_output_folder, active_hh_patterns, input_file) {
   minimum_im_markers <- c("Response", "roundNumber", "Type_Monitoring")
   if (!any(minimum_im_markers %in% names(data))) {
@@ -3959,7 +4000,8 @@ process_im_chunk_to_partial <- function(data, file_name, qc_output_folder, activ
         NA_real_
       )
     ) %>%
-    group_by(Country, Region, District, Response, Vaccine.type, roundNumber) %>%
+    group_by(Country, Region, District, Response, Vaccine.type, roundNumber,
+             im_ym = format(start_date, "%Y-%m")) %>%
     summarise(
       start_date = min(start_date, na.rm = TRUE),
       end_date = max(end_date, na.rm = TRUE),
@@ -4104,7 +4146,8 @@ process_im_file_in_chunks <- function(input_file, output_file, qc_output_file, q
   }
 
   F5 <- combined_partial %>%
-    group_by(Country, Region, District, Response, Vaccine.type, roundNumber) %>%
+    im_assign_campaign_windows(c("Country", "Region", "District", "Response", "Vaccine.type", "roundNumber")) %>%
+    group_by(Country, Region, District, Response, Vaccine.type, roundNumber, im_win) %>%
     summarise(
       start_date = min(start_date, na.rm = TRUE),
       end_date = max(end_date, na.rm = TRUE),
@@ -4172,6 +4215,10 @@ process_im_file_in_chunks <- function(input_file, output_file, qc_output_file, q
       overreported_reasons = sum(overreported_reasons, na.rm = TRUE),
       .groups = "drop"
     ) %>%
+    group_by(Country, Region, District, Response, Vaccine.type, roundNumber) %>%
+    mutate(im_n_win = max(im_win)) %>%
+    ungroup() %>%
+    select(-im_win) %>%
     mutate(
       # Reconstruct denominator at aggregated district-round level if needed.
       u5_present = case_when(
@@ -4258,8 +4305,9 @@ process_im_file_in_chunks <- function(input_file, output_file, qc_output_file, q
       suffix = c("", "_lookup")
     ) %>%
     mutate(
-      start_date = coalesce(start_date_lookup, start_date),
-      end_date = coalesce(end_date_lookup, end_date),
+      # a key split into several campaign windows keeps each window's own dates
+      start_date = if_else(im_n_win > 1L, start_date, coalesce(start_date_lookup, start_date)),
+      end_date = if_else(im_n_win > 1L, end_date, coalesce(end_date_lookup, end_date)),
       round_start_date = coalesce(round_start_date, start_date - days(4))
     ) %>%
     select(-ends_with("_lookup")) %>%
@@ -4629,7 +4677,8 @@ process_im_file <- function(input_file, output_folder, qc_output_folder, lookup_
         NA_real_
       )
     ) %>%
-    group_by(across(all_of(c("Country", "Region", "District", intersect(c("Woreda", "Woreda_code"), names(GL)), "Response", "Vaccine.type", "roundNumber")))) %>%
+    im_assign_campaign_windows(c("Country", "Region", "District", intersect(c("Woreda", "Woreda_code"), names(GL)), "Response", "Vaccine.type", "roundNumber")) %>%
+    group_by(across(all_of(c("Country", "Region", "District", intersect(c("Woreda", "Woreda_code"), names(GL)), "Response", "Vaccine.type", "roundNumber", "im_win")))) %>%
     summarise(
       start_date = min(start_date, na.rm = TRUE),
       end_date = max(end_date, na.rm = TRUE),
@@ -4697,6 +4746,10 @@ process_im_file <- function(input_file, output_folder, qc_output_folder, lookup_
       overreported_reasons = sum(overreported_reasons, na.rm = TRUE),
       .groups = "drop"
     ) %>%
+    group_by(across(all_of(c("Country", "Region", "District", intersect(c("Woreda", "Woreda_code"), names(GL)), "Response", "Vaccine.type", "roundNumber")))) %>%
+    mutate(im_n_win = max(im_win)) %>%
+    ungroup() %>%
+    select(-im_win) %>%
     mutate(
       # Reconstruct denominator at aggregated district-round level if needed.
       u5_present = case_when(
@@ -4783,8 +4836,9 @@ process_im_file <- function(input_file, output_folder, qc_output_folder, lookup_
       suffix = c("", "_lookup")
     ) %>%
     mutate(
-      start_date = coalesce(start_date_lookup, start_date),
-      end_date = coalesce(end_date_lookup, end_date),
+      # a key split into several campaign windows keeps each window's own dates
+      start_date = if_else(im_n_win > 1L, start_date, coalesce(start_date_lookup, start_date)),
+      end_date = if_else(im_n_win > 1L, end_date, coalesce(end_date_lookup, end_date)),
       round_start_date = coalesce(round_start_date, start_date - days(4))
     ) %>%
     select(-ends_with("_lookup")) %>%
