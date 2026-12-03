@@ -363,7 +363,7 @@ server <- function(input, output, session) {
       # stops it from printing "Using model = ..." to the console every time
       # the dashboard starts.
       client <- ellmer::chat_anthropic(system_prompt = IM_SYSTEM_PROMPT,
-                                        model = "claude-sonnet-4-5-20250929")
+                                        model = Sys.getenv("SIA_CHAT_MODEL", "claude-sonnet-5-5"))  # claude-sonnet-4-5 was retired on 30 Nov 2026
       for (tl in build_im_ai_tools(rv)) client$register_tool(tl)
       client
     }, error = function(e) {
