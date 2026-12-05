@@ -20,6 +20,7 @@ echo Starting dashboard... (a browser window will open automatically)
 echo To stop the dashboard, close this window.
 echo.
 
-Rscript -e "shiny::runApp('C:/Users/TOURE/Documents/im_workflow/shiny_app', launch.browser=TRUE)"
+cd /d "%~dp0"
+Rscript -e "shiny::runApp('shiny_app', launch.browser=TRUE)"
 
 pause
