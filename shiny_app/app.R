@@ -159,6 +159,10 @@ ui <- page_navbar(
   # ── TAB 3 : PIPELINE ────────────────────────────────────────────────────────
   nav_panel(hdr_icon("gear-fill", "Pipeline"), value = "pipeline",
 
+    # One plain wrapper around the whole tab: a nav_panel is a fixed-height (fillable) page, so without it the "Download Raw Form Data
+    # card below the log was squeezed under the bottom edge and could not be reached. The wrapper lets the tab scroll.
+    div(class = "pl-scroll",
+
     # Country users see this block (R/country_run.R) instead of the admin controls
     # below; shown/hidden per role by ac_session_init() (R/access_control.R).
     div(id = "pl_country_block", style = "display:none;", cr_ui()),
@@ -309,7 +313,7 @@ ui <- page_navbar(
         )
       )
     )
-  ),
+  )),
 
   # Who is signed in (+ Sign out) -- filled by output$auth_badge in the server.
   nav_spacer(),
