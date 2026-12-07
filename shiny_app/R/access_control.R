@@ -302,13 +302,10 @@ ac_session_init <- function(input, output, session, mode = ac_mode()) {
 
   output$auth_badge <- shiny::renderUI({
     u <- user(); if (is.null(u)) return(NULL)
-    shiny::div(class = "d-flex align-items-center gap-2",
-        style = "color:#5f6f7c;font-size:.78rem;",
-        shiny::tags$span(style = "opacity:.9;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;",
-                  title = u$label,
-                  if (ac_is_admin(u)) "Regional office" else u$label),
-        if (identical(mode, "enforced"))
-          shiny::actionLink("auth_signout", "Sign out", style = "color:#009ADE;text-decoration:underline;"))
+    shiny::tagList(
+      shiny::tags$span(class = "oc-user", title = u$label, if (ac_is_admin(u)) "Regional office (operator)" else u$label),
+      shiny::actionButton("top_refresh", "Refresh", class = "topbtn"),
+      if (identical(mode, "enforced")) shiny::actionButton("auth_signout", "Sign out", class = "topbtn"))
   })
   shiny::observeEvent(input$auth_signout, session$reload())
 

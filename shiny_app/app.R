@@ -25,193 +25,109 @@ who_theme <- bs_theme(
 # ── AI ASSISTANT WIDGET UI ── moved to R/ai_assistant_tools.R (auto-sourced by Shiny; defines ai_assistant_widget_ui) ──
 
 # ── UI ────────────────────────────────────────────────────────────────────────
-ui <- page_navbar(
-  title = div(
-    style="display:flex;align-items:center;gap:12px;",
-    bs_icon("globe-europe-africa", size="1.5rem", style="color:#009ADE;"),
-    div(
-      div(style="color:#1d2b36;font-weight:800;font-size:1.05rem;letter-spacing:-.01em;",
-          "SIA Data Operation Center"),
-      div(style="color:#5f6f7c;font-size:.68rem;font-weight:500;letter-spacing:.05em;margin-top:-2px;",
-          "WHO AFRO INDEPENDENT MONITORING")
-    )
-  ),
-  theme  = who_theme, id = "nav", bg = "#FFFFFF", inverse = FALSE,
-  window_title = "SIA Data Operation Center",
-  header = tagList(
-    useShinyjs(),
-    tags$head(
-      tags$style(HTML(CSS)),
-      tags$style(HTML(LIGHT_CSS)),   # light look (R/light_theme.R): delete this line to return to the dark look
-      tags$script(HTML(JS)),
-      tags$link(
-        rel="stylesheet",
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-      ),
-      # html2canvas: powers the "📷 PNG" export of the Executive KPI Snapshot
-      # (client-side DOM screenshot — needs the browser to reach this CDN)
-      tags$script(src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js")
-    )
-  ),
-  footer = ai_assistant_widget_ui(),
+# ── UI ── same layout as the Administrative Data Operations Center and the LQAS app: title and user on top, main tabs, sub-tabs inside a page ──
+APP_VERSION <- "1.1"
+sub_tabs <- function(id, ...) navset_tab(id = id, ...)       # sub-tabs inside a page (styled by .subtabs in R/light_theme.R)
 
-  # ── TAB 1 : EXPLORER ────────────────────────────────────────────────────────
-  nav_panel(hdr_icon("search", "Explorer"),
+tab_home <- nav_panel("Home", value = "home",
+  uiOutput("home_kpis"),
+  uiOutput("home_todo"),
+  div(class = "text-muted small my-2", uiOutput("home_src", inline = TRUE)),
+  h3(class = "sec", "Latest records"),
+  card(card_body(div(class = "im-light-tbl", DTOutput("home_latest")))))
 
-    layout_sidebar(
-      sidebar = sidebar(
-        width=275, open=TRUE,
-        div(class="sec-title", style="font-size:.95rem;margin-bottom:14px;",
-            hdr_icon("funnel-fill", "Filters")),
-
-        selectInput("f_block",   "AFRO Block",   c("All","LCB","WA","DRC","CEA","ESA")),
-        selectInput("f_country", "Country",       "All"),
-        selectInput("f_vaccine", "Vaccine Type",  "All"),
-        selectInput("f_resp",    "Response",      "All"),
-        dateRangeInput("f_dates","Date Range",
-                       start=as.Date("2015-01-01"), end=Sys.Date()+366),
-        selectInput("f_qc","QC Status", c("All","Clean only","Flagged only")),
-
-        hr(),
-        div(class="d-grid gap-2",
-          actionButton("btn_apply", hdr_icon("search", "Apply Filters"), class="btn-primary"),
-          actionButton("btn_reset", hdr_icon("arrow-counterclockwise", "Reset"), class="btn-outline-secondary btn-sm")
-        ),
-        hr(),
-        div(class="d-grid",
-          downloadButton("dl_csv", tagList(bs_icon("download", class="me-1"), "Download CSV"), class="btn-outline-success btn-sm"))
-      ),
-
-      # Headline numbers for whatever is currently filtered
-      uiOutput("ex_kpis"),
-
+tab_explore <- nav_panel("Explore", value = "explorer",
+  card(class = "filters", card_body(
+    div(class = "row row-cols-1 row-cols-md-3 row-cols-xl-6 g-2",
+      div(class = "col", selectInput("f_block",   "AFRO Block",   c("All","LCB","WA","DRC","CEA","ESA"), width = "100%")),
+      div(class = "col", selectInput("f_country", "Country",      "All", width = "100%")),
+      div(class = "col", selectInput("f_vaccine", "Vaccine Type", "All", width = "100%")),
+      div(class = "col", selectInput("f_resp",    "Response",     "All", width = "100%")),
+      div(class = "col", dateRangeInput("f_dates", "Date Range", start = as.Date("2015-01-01"), end = Sys.Date() + 366, width = "100%")),
+      div(class = "col", selectInput("f_qc", "QC Status", c("All","Clean only","Flagged only"), width = "100%"))),
+    div(class = "d-flex justify-content-end gap-2 mt-1",
+      actionButton("btn_reset", "Reset", class = "step-btn small-btn"),
+      actionButton("btn_apply", "Apply filters", class = "dl-btn")))),
+  uiOutput("ex_kpis"),
+  div(class = "subtabs", sub_tabs("ex_sub",
+    nav_panel("Charts", value = "charts",
       layout_columns(
-        col_widths=c(6,6), gap="14px",
-        card(full_screen=TRUE,
-             card_header(hdr_icon("bar-chart-fill", "Vaccination Coverage")),
-             div(class="d-flex flex-wrap column-gap-4 px-3 pt-2",
-                 style="font-size:.82rem;",
+        col_widths = c(6, 6), gap = "14px",
+        card(full_screen = TRUE,
+             card_header("Vaccination coverage"),
+             div(class = "d-flex flex-wrap column-gap-4 px-3 pt-2", style = "font-size:.82rem;",
                  radioButtons("ex_by", "Show by",
                               choices = c("Country" = "area", "Response" = "response", "Round" = "round"),
                               selected = "area", inline = TRUE, width = "auto"),
                  radioButtons("ex_measure", "Measure",
                               choices = c("Children vaccinated (%)" = "cv", "Districts at 95%+ (%)" = "p95"),
                               selected = "cv", inline = TRUE, width = "auto")),
-             plotlyOutput("chart_cov_bands", height="380px")),
-        card(full_screen=TRUE,
-             card_header(hdr_icon("bar-chart-steps", "Top Missed-Child Reasons")),
-             plotlyOutput("chart_reasons", height="380px"))
-      ),
+             plotlyOutput("chart_cov_bands", height = "380px")),
+        card(full_screen = TRUE,
+             card_header("Top missed-child reasons"),
+             plotlyOutput("chart_reasons", height = "380px")))),
+    nav_panel("Records", value = "records",
+      card(full_screen = TRUE,
+        card_header(div(class = "d-flex align-items-center justify-content-between flex-wrap gap-2",
+          div(class = "d-flex align-items-center gap-3", "Records",
+              tags$span(class = "badge", style = "background:rgba(0,92,151,.1);color:#005C97;font-weight:700;", textOutput("rec_count", inline = TRUE))),
+          downloadButton("dl_csv", "Download CSV", icon = NULL, class = "dl-btn"))),
+        div(class = "im-light-tbl", DTOutput("data_tbl")))))))
 
-      card(
-        full_screen=TRUE,
-        card_header(
-          div(class="d-flex align-items-center gap-3",
-            hdr_icon("clipboard-data-fill", "Records"),
-            tags$span(class="badge",
-                      style="background:rgba(0,92,151,.1);color:#005C97;font-weight:700;",
-                      textOutput("rec_count", inline=TRUE))
-          )
-        ),
-        div(class="im-light-tbl", DTOutput("data_tbl"))
-      )
-    )
-  ),
-
-  # ── TAB 2 : QC MONITOR ──────────────────────────────────────────────────────
-  nav_panel(hdr_icon("shield-check", "QC"),
-
-    div(class="sec-title mb-1","Quality Control Monitor"),
-    div(class="sec-sub mb-4","Flags from denominator checks, reconciliation, and social mobilization analytics"),
-
-    div(class="row row-cols-2 row-cols-md-4 g-3 mb-2",
-      div(class="col", div(class="fade-up d1", kpi("qv_denom",  "Denominator Issues",bs_icon("exclamation-circle-fill"),"kpi-red",   "", trend="flags"))),
-      div(class="col", div(class="fade-up d2", kpi("qv_review", "Needs Review",      bs_icon("eye-fill"),"kpi-orange","", trend="review"))),
-      div(class="col", div(class="fade-up d3", kpi("qv_sm_pri", "SM Priority Flags", bs_icon("megaphone-fill"),"kpi-purple","", trend="SM"))),
-      div(class="col", div(class="fade-up d4", kpi("qv_sm_gap", "SM Gap Flags",      bs_icon("bar-chart-fill"),"kpi-teal",  "", trend="gaps")))
-    ),
-
-    br(),
-
-    layout_columns(
-      col_widths=c(6,6), gap="14px",
-      card(full_screen=TRUE,
-           card_header(hdr_icon("bar-chart-fill", "QC Flags by Type")),
-           plotlyOutput("chart_qc_bar", height="300px")),
-      card(full_screen=TRUE,
-           card_header(hdr_icon("globe-europe-africa", "SM Gap Flags by Country")),
-           plotlyOutput("chart_sm_gap_bar", height="300px"))
-    ),
-
-    card(
-      full_screen=TRUE,
-      card_header(hdr_icon("exclamation-triangle-fill", "Flagged Records")),
+tab_qc <- nav_panel("Quality", value = "qc",
+  div(class = "row row-cols-2 row-cols-md-4 g-3 mb-2",
+    div(class = "col", div(class = "fade-up d1", kpi("qv_denom",  "Denominator Issues", bs_icon("exclamation-circle-fill"), "kpi-red",    "", trend = "flags"))),
+    div(class = "col", div(class = "fade-up d2", kpi("qv_review", "Needs Review",       bs_icon("eye-fill"),                "kpi-orange", "", trend = "review"))),
+    div(class = "col", div(class = "fade-up d3", kpi("qv_sm_pri", "SM Priority Flags",  bs_icon("megaphone-fill"),          "kpi-purple", "", trend = "SM"))),
+    div(class = "col", div(class = "fade-up d4", kpi("qv_sm_gap", "SM Gap Flags",       bs_icon("bar-chart-fill"),          "kpi-teal",   "", trend = "gaps")))),
+  div(class = "sec-sub mb-2", "Flags from denominator checks, reconciliation, and social mobilization analytics"),
+  div(class = "subtabs", sub_tabs("qc_sub",
+    nav_panel("Overview", value = "overview",
       layout_columns(
-        col_widths=c(4,4,4),
-        selectInput("qc_type","Flag Type",
-                    c("All flags","Denominator issues","Needs review","SM gaps")),
-        selectInput("qc_cntry","Country","All"),
-        div()
-      ),
-      div(class="im-light-tbl", DTOutput("qc_tbl"))
-    )
-  ),
-
-  # ── TAB 3 : PIPELINE ────────────────────────────────────────────────────────
-  nav_panel(hdr_icon("gear-fill", "Pipeline"), value = "pipeline",
-
-    # One plain wrapper around the whole tab: a nav_panel is a fixed-height (fillable) page, so without it the "Download Raw Form Data
-    # card below the log was squeezed under the bottom edge and could not be reached. The wrapper lets the tab scroll.
-    div(class = "pl-scroll",
-
-    # Country users see this block (R/country_run.R) instead of the admin controls
-    # below; shown/hidden per role by ac_session_init() (R/access_control.R).
-    div(id = "pl_country_block", style = "display:none;", cr_ui()),
-
-    div(id = "pl_admin_block",
-    layout_columns(
-      col_widths=c(3,9), gap="14px",
-
-      card(
-        card_header(hdr_icon("sliders", "Controls")),
+        col_widths = c(6, 6), gap = "14px",
+        card(full_screen = TRUE, card_header("QC flags by type"), plotlyOutput("chart_qc_bar", height = "300px")),
+        card(full_screen = TRUE, card_header("SM gap flags by country"), plotlyOutput("chart_sm_gap_bar", height = "300px")))),
+    nav_panel("Flagged records", value = "flagged",
+      card(full_screen = TRUE,
+        card_header("Flagged records"),
         card_body(
-          div(class="d-grid gap-2",
-            actionButton("run_all",    hdr_icon("play-fill", "Run Full Pipeline"), class="btn-success btn-lg"),
-            shinyjs::disabled(
-              actionButton("btn_stop", hdr_icon("stop-fill", "Stop"), class="btn-outline-danger btn-lg")
-            ),
-            tags$hr(style="border-color:rgba(0,0,0,.08);margin:4px 0;"),
-            actionButton("run_fetch",  hdr_icon("cloud-download-fill",       "1. Fetch Data"),        class="btn-outline-primary"),
-            actionButton("run_build",  hdr_icon("database-fill-gear",        "2. Build Repository"),  class="btn-outline-primary"),
-            actionButton("run_clean",  hdr_icon("eraser-fill",               "3. Clean Geonames"),    class="btn-outline-primary"),
-            actionButton("run_rpts",   hdr_icon("file-earmark-bar-graph-fill","4. Generate Reports & Deck"), class="btn-outline-primary"),
-            actionButton("run_upload", hdr_icon("cloud-arrow-up-fill",       "5. Upload SharePoint"), class="btn-outline-primary"),
-            tags$hr(style="border-color:rgba(0,0,0,.08);margin:4px 0;"),
-            actionButton("btn_rl_data", hdr_icon("arrow-repeat", "Reload Data"),  class="btn-outline-success btn-sm"),
-            actionButton("btn_rl_log",  hdr_icon("arrow-repeat", "Refresh Log"),  class="btn-outline-secondary btn-sm")
-          )
-        )
-      ),
+          div(class = "row row-cols-1 row-cols-md-3 g-2",
+            div(class = "col", selectInput("qc_type", "Flag Type", c("All flags","Denominator issues","Needs review","SM gaps"), width = "100%")),
+            div(class = "col", selectInput("qc_cntry", "Country", "All", width = "100%"))),
+          div(class = "im-light-tbl", DTOutput("qc_tbl"))))))))
 
-      card(
-        card_header(
-          div(class="d-flex align-items-center gap-3",
-            hdr_icon("broadcast", "Pipeline Status"),
-            uiOutput("status_badge")
-          )
-        ),
-        div(class="p-3", uiOutput("step_pills")),
-        tags$pre(
-          id="log_pre",
-          style="height:430px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;",
-          textOutput("log_txt", inline=TRUE)
-        )
-      )
-    )
-    ),
-
+tab_pipeline <- nav_panel("Pipeline", value = "pipeline",
+  # One plain wrapper around the whole tab so that it scrolls and the "Download raw form data" card below the log can be reached.
+  div(class = "pl-scroll",
+    div(class = "subtabs", sub_tabs("pl_sub",
+      nav_panel("Run", value = "run",
+        # Country users see this block (R/country_run.R) instead of the admin controls below; shown/hidden per role by ac_session_init() (R/access_control.R).
+        div(id = "pl_country_block", style = "display:none;", cr_ui()),
+        div(id = "pl_admin_block",
+          layout_columns(
+            col_widths = c(3, 9), gap = "14px",
+            card(
+              card_header("Controls"),
+              card_body(
+                div(class = "d-grid gap-2",
+                  actionButton("run_all", "Run full pipeline", class = "run-btn"),
+                  shinyjs::disabled(actionButton("btn_stop", "Stop", class = "stop-btn")),
+                  tags$hr(style = "border-color:rgba(0,0,0,.08);margin:4px 0;"),
+                  actionButton("run_fetch",  "1. Fetch data",                class = "step-btn"),
+                  actionButton("run_build",  "2. Build repository",          class = "step-btn"),
+                  actionButton("run_clean",  "3. Clean geonames",            class = "step-btn"),
+                  actionButton("run_rpts",   "4. Generate reports and deck", class = "step-btn"),
+                  actionButton("run_upload", "5. Upload SharePoint",         class = "step-btn"),
+                  tags$hr(style = "border-color:rgba(0,0,0,.08);margin:4px 0;"),
+                  actionButton("btn_rl_data", "Reload data", class = "step-btn small-btn"),
+                  actionButton("btn_rl_log",  "Refresh log", class = "step-btn small-btn")))),
+            card(
+              card_header(div(class = "d-flex align-items-center gap-3", "Pipeline status", uiOutput("status_badge"))),
+              div(class = "p-3", uiOutput("step_pills")),
+              tags$pre(id = "log_pre", style = "height:430px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;", textOutput("log_txt", inline = TRUE)))))),
+      nav_panel("Raw forms", value = "rawforms",
     card(
-      card_header(hdr_icon("cloud-download-fill", "Download Raw Form Data")),
+      card_header("Download raw form data"),
       card_body(
         div(class="info-banner mb-3",
           tags$b("Source:"), tags$code("raw_state"),
@@ -299,7 +215,7 @@ ui <- page_navbar(
           div(class="col-12 col-md dl-raw-cascade-field", uiOutput("dl_raw_round_ui"))
         ),
         div(class="d-grid",
-          downloadButton("dl_raw_form", hdr_icon("download", "Download"), class="btn-outline-primary")),
+          downloadButton("dl_raw_form", "Download", icon = NULL, class="dl-btn")),
         uiOutput("dl_raw_status"),
         # Live step-by-step log for the download build (auth, resolve
         # library, per-file download/zip, ...) -- filled via the
@@ -313,12 +229,27 @@ ui <- page_navbar(
           style = "height:110px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-top:10px;"
         )
       )
-    )
-  )),
+    )))))
+)
 
-  # Who is signed in (+ Sign out) -- filled by output$auth_badge in the server.
-  nav_spacer(),
-  nav_item(uiOutput("auth_badge"))
+app_head <- div(class = "oc-head",
+  div(div(class = "oc-title", "SIA Data Operation Center"), div(class = "oc-sub", paste0("WHO AFRO GIS Centre - Independent Monitoring - v", APP_VERSION))),
+  div(class = "oc-right", uiOutput("auth_badge", inline = TRUE)))
+
+ui <- page_fluid(
+  theme = who_theme, title = "SIA Data Operation Center",
+  useShinyjs(),
+  tags$head(
+    tags$style(HTML(CSS)),
+    tags$style(HTML(LIGHT_CSS)),   # light look (R/light_theme.R): delete this line to return to the dark look
+    tags$script(HTML(JS)),
+    tags$link(rel = "stylesheet", href = "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"),
+    # html2canvas: powers the PNG export of the Executive KPI Snapshot (client-side DOM screenshot: needs the browser to reach this CDN)
+    tags$script(src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js")
+  ),
+  app_head,
+  div(class = "maintabs", navset_tab(id = "nav", tab_home, tab_explore, tab_qc, tab_pipeline)),
+  ai_assistant_widget_ui()
 )
 
 # ── SERVER ────────────────────────────────────────────────────────────────────
@@ -502,6 +433,105 @@ server <- function(input, output, session) {
     }
     ctrs <- sort(unique(rv$data$country[!is.na(rv$data$country)]))
     updateSelectInput(session, "f_country", choices=c("All", ctrs), selected="All")
+  })
+
+  # ── Top bar: Refresh reloads the data; charts redraw when a tab or sub-tab becomes visible ───────────────────────
+  observeEvent(input$top_refresh, {
+    rv$data <- load_scoped(); showNotification("Data reloaded.", type = "message", duration = 4)
+  })
+  observeEvent(list(input$ex_sub, input$qc_sub, input$pl_sub), {
+    shinyjs::delay(50, shinyjs::runjs("window.dispatchEvent(new Event('resize'));"))
+  }, ignoreInit = TRUE)
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # HOME TAB: the numbers, what to do next, the latest records
+  # ═══════════════════════════════════════════════════════════════════════════
+  home_tile <- function(label, value, sub, accent)
+    div(class = "col", div(class = "kpi2", style = paste0("--kpi-accent:", accent, ";"),
+      div(class = "kpi2-label", label),
+      div(class = "kpi2-body", div(class = "kpi2-val", style = paste0("font-size:", if (nchar(paste(as.character(value), collapse = "")) > 16) ".82rem" else "1.2rem", ";overflow-wrap:anywhere;"), value),
+          div(style = "font-size:.67rem;color:var(--muted);margin-top:3px;position:relative;z-index:1;", sub))))
+  home_cv <- function(df) {                                  # coverage of the lots with a usable denominator
+    if (is.null(df) || !all(c("u5_fm", "u5_present") %in% names(df))) return(NULL)
+    p <- suppressWarnings(as.numeric(df$u5_present)); f <- suppressWarnings(as.numeric(df$u5_fm)); ok <- !is.na(p) & p > 0 & !is.na(f)
+    list(ok = ok, p = p, f = f, cv = ifelse(ok, pmin(f / p, 1), NA_real_))
+  }
+  home_file <- reactive({ rv$data; f <- Filter(file.exists, c(CLEANED_RDS, CLEANED_PARQUET, CLEANED_CSV, RAW_RDS)); if (length(f)) f[1] else NA_character_ })
+  home_run <- reactive({ input$top_refresh; input$btn_rl_log; rv_stat(); req(is_admin()); tryCatch(last_run_info(), error = function(e) NULL) })
+  output$home_kpis <- renderUI({
+    df <- rv$data; req(df)
+    cvx <- home_cv(df); f <- home_file()
+    tp <- if (!is.null(cvx)) sum(cvx$p[cvx$ok]) else NA; tf <- if (!is.null(cvx)) sum(cvx$f[cvx$ok]) else NA
+    n95 <- if (!is.null(cvx) && any(cvx$ok)) mean(round(cvx$cv[cvx$ok], 3) >= 0.95) else NA
+    qcc <- intersect(c("qc_flag", "reconciliation_flag"), names(df))[1]
+    nfl <- if (!is.na(qcc)) sum(!is.na(df[[qcc]]) & df[[qcc]] != "OK") else NA
+    dc <- date_col_of(df); newest <- if (!is.na(dc)) suppressWarnings(max(as.Date(df[[dc]]), na.rm = TRUE)) else NA
+    t4 <- if (is_admin()) { ri <- tryCatch(home_run(), error = function(e) NULL)
+            home_tile("Last pipeline run", if (is.null(ri)) "-" else ri$time, if (is.null(ri)) "no log found" else switch(ri$status, ok = "finished without errors", error = "finished with errors", idle = "no run recorded", "check the log"),
+                      if (!is.null(ri) && identical(ri$status, "error")) "#C0392B" else "#27AE60") }
+         else home_tile("Newest record", if (is.finite(newest)) format(newest, "%Y-%m-%d") else "-", "date of the newest record", "#27AE60")
+    div(class = "row row-cols-2 row-cols-md-4 g-2 mb-3",
+      home_tile("Live data file", if (is.na(f)) "-" else basename(f), if (is.na(f)) "not found" else paste0(round(file.size(f) / 1048576, 1), " MB - updated ", format(file.mtime(f), "%Y-%m-%d %H:%M")), "#005C97"),
+      home_tile("Records", fmt_num(nrow(df)), paste0(if ("country" %in% names(df)) paste0(n_distinct(df$country, na.rm = TRUE), " countries") else "", if ("district" %in% names(df)) paste0(" - ", fmt_num(n_distinct(df$district, na.rm = TRUE)), " districts") else ""), "#00908F"),
+      home_tile("Children vaccinated", if (is.na(tp) || tp <= 0) "-" else scales::percent(tf / tp, accuracy = 0.1), if (is.na(n95)) "" else paste0(scales::percent(n95, accuracy = 0.1), " of district results at 95%+"), "#27AE60"),
+      t4)
+  })
+  home_items <- reactive({
+    items <- list(); add <- function(kind, text, where = "") items[[length(items) + 1]] <<- list(kind = kind, text = text, where = where)
+    df <- rv$data; nice <- function(x) tools::toTitleCase(tolower(as.character(x)))
+    names_txt <- function(x, k = 6) paste0(paste(utils::head(nice(x), k), collapse = ", "), if (length(x) > k) paste0(" and ", length(x) - k, " more") else "")
+    if (is.null(df)) { add("DO", "No data could be loaded. Run the pipeline, or check that the cleaned repository exists.", "Pipeline > Run"); return(items) }
+    if (is_admin()) {
+      ri <- tryCatch(home_run(), error = function(e) NULL)
+      if (!is.null(ri)) {
+        if (identical(ri$status, "error")) add("LOOK", paste0("The last pipeline run (", ri$time, ") finished with errors. Read the log before reporting."), "Pipeline > Run")
+        t <- suppressWarnings(as.POSIXct(ri$time, format = "%Y-%m-%d %H:%M"))
+        if (!is.na(t) && as.numeric(difftime(Sys.time(), t, units = "days")) > 7) add("DO", paste0("The last pipeline run was ", round(as.numeric(difftime(Sys.time(), t, units = "days"))), " days ago. Run the pipeline to refresh the data."), "Pipeline > Run")
+      }
+    }
+    qcc <- intersect(c("qc_flag", "reconciliation_flag"), names(df))[1]
+    if ("qc_flag" %in% names(df)) {
+      nd <- sum(grepl("denom", df$qc_flag, ignore.case = TRUE), na.rm = TRUE); nr <- sum(grepl("review", df$qc_flag, ignore.case = TRUE), na.rm = TRUE)
+      if (nd > 0) add("LOOK", paste0(fmt_num(nd), " record(s) have a denominator issue."), "Quality > Flagged records")
+      if (nr > 0) add("LOOK", paste0(fmt_num(nr), " record(s) need a review."), "Quality > Flagged records")
+    }
+    if ("sm_gap_flag" %in% names(df)) { ng <- sum(df$sm_gap_flag == 1, na.rm = TRUE); if (ng > 0) add("LOOK", paste0(fmt_num(ng), " record(s) show a social mobilization gap (", names_txt(unique(df$country[!is.na(df$sm_gap_flag) & df$sm_gap_flag == 1 & !is.na(df$country)])), ")."), "Quality > Overview") }
+    dc <- date_col_of(df)
+    if (!is.na(dc) && "country" %in% names(df)) {
+      dts <- as.Date(df[[dc]]); okd <- !is.na(dts)
+      if (any(okd)) {
+        last <- max(dts[okd]); sd <- suppressWarnings(as.numeric(Sys.getenv("IM_STALE_DAYS", "120"))); if (is.na(sd) || sd <= 0) sd <- 120
+        lc <- vapply(split(dts[okd], df$country[okd]), function(x) as.numeric(max(x)), 0); age <- as.numeric(Sys.Date()) - lc; st <- names(lc)[age > sd]
+        if (length(lc) && length(st) == length(lc)) add("LOOK", paste0("No country has an independent monitoring record from the last ", sd, " days: the newest is from ", format(last, "%Y-%m-%d"), "."), "Explore > Records")
+        else if (length(st)) add("LOOK", paste0(length(st), " of ", length(lc), " countries have no record in the last ", sd, " days: ", names_txt(st[order(-age[match(st, names(lc))])]), "."), "Explore > Charts")
+        cvx <- home_cv(df)
+        if (!is.null(cvx)) {
+          r9 <- okd & dts >= last - 90 & cvx$ok
+          if (any(r9)) {
+            lowd <- r9 & round(cvx$cv, 3) < 0.80
+            if (any(lowd)) add("LOOK", paste0(fmt_num(sum(lowd)), " district result(s) are under 80% vaccinated in the 90 days up to ", format(last, "%Y-%m-%d"), " (", names_txt(unique(df$country[lowd & !is.na(df$country)])), ")."), "Explore > Charts, Measure: Districts at 95%+")
+            by <- split(data.frame(p = cvx$p[r9], f = cvx$f[r9]), df$country[r9]); cc <- vapply(by, function(z) sum(z$f) / sum(z$p), 0); under <- names(cc)[cc < 0.95]
+            if (length(under)) add("LOOK", paste0(length(under), " of ", length(cc), " countries are under the 95% target in the 90 days up to ", format(last, "%Y-%m-%d"), ": ", names_txt(under[order(cc[under])]), "."), "Explore > Charts")
+          }
+        }
+      }
+    }
+    items
+  })
+  output$home_todo <- renderUI({
+    it <- home_items()
+    card(card_body(div(class = "todo-h", "What to do next"),
+      div(class = "todo-s", "Worked out from the cleaned repository, the QC flags and the last pipeline run. DO = a step that is safe and ready; LOOK = a person has to decide or follow up."),
+      if (!length(it)) div(class = "todo-i", span(class = "todo-k OK", "OK"), span("Nothing needs attention right now."))
+      else lapply(it, function(i) div(class = "todo-i", span(class = paste("todo-k", i$kind), i$kind), span(i$text), if (nzchar(i$where)) span(class = "todo-w", paste0("(", i$where, ")"))))))
+  })
+  output$home_src <- renderUI({ df <- rv$data; if (is.null(df)) NULL else { f <- home_file(); tagList(tags$b("Data: "), if (is.na(f)) "repository" else basename(f), " - ", fmt_num(nrow(df)), " records in your scope") } })
+  output$home_latest <- DT::renderDT({
+    df <- rv$data; req(df); dc <- date_col_of(df)
+    if (!is.na(dc)) df <- df[order(as.Date(df[[dc]]), decreasing = TRUE), , drop = FALSE]
+    d <- utils::head(df, 10); cvx <- home_cv(d); if (!is.null(cvx)) d$coverage <- ifelse(cvx$ok, round(100 * cvx$cv, 1), NA)
+    cols <- intersect(c("country", "province", "district", "roundnumber", "response", "vaccine_type", if (!is.na(dc)) dc, "coverage", "qc_flag"), names(d))
+    DT::datatable(d[, cols, drop = FALSE], rownames = FALSE, options = list(paging = FALSE, dom = "t"))
   })
 
   # ── Pipeline step pills ──────────────────────────────────────────────────────

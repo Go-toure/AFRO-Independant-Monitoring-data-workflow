@@ -193,7 +193,7 @@ cr_ui <- function() {
   layout_columns(
     col_widths = c(4, 8), gap = "14px",
     card(
-      card_header(hdr_icon("person-circle", "My data")),
+      card_header("My data"),
       card_body(
         div(class = "info-banner mb-3",
           "Fetch the latest submissions for your country's form, then process and clean them. ",
@@ -201,22 +201,22 @@ cr_ui <- function() {
           "A run can take several minutes; keep this page open until it finishes."),
         selectInput("cr_form", "Form", choices = NULL, width = "100%"),
         div(class = "d-grid gap-2",
-          actionButton("cr_run", hdr_icon("play-fill", "Fetch & clean my data"), class = "btn-success btn-lg"),
+          actionButton("cr_run", "Fetch & clean my data", class = "run-btn"),
           shinyjs::disabled(
-            actionButton("cr_stop", hdr_icon("stop-fill", "Stop"), class = "btn-outline-danger"))),
+            actionButton("cr_stop", "Stop", class = "stop-btn"))),
         tags$hr(style = "border-color:rgba(0,0,0,.08);margin:12px 0;"),
         selectInput("cr_fmt", "Download format",
                     c("CSV" = "csv", "Excel (.xlsx)" = "xlsx", "Parquet" = "parquet", "R data (.rds)" = "rds"),
                     width = "100%"),
         div(class = "d-grid gap-2",
-          shinyjs::disabled(downloadButton("cr_dl_clean", hdr_icon("download", "Cleaned data"), class = "btn-outline-primary")),
-          shinyjs::disabled(downloadButton("cr_dl_raw",   hdr_icon("download", "Raw data (fresh)"), class = "btn-outline-secondary"))),
+          shinyjs::disabled(downloadButton("cr_dl_clean", "Cleaned data", icon = NULL, class = "dl-btn")),
+          shinyjs::disabled(downloadButton("cr_dl_raw", "Raw data (fresh)", icon = NULL, class = "dl-btn"))),
         uiOutput("cr_dl_msg")
       )
     ),
     card(
       card_header(div(class = "d-flex align-items-center gap-3",
-        hdr_icon("broadcast", "Progress"), uiOutput("cr_status_badge"))),
+        span("Progress"), uiOutput("cr_status_badge"))),
       tags$pre(id = "cr_log_pre",
                style = "height:420px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;",
                textOutput("cr_log_txt", inline = TRUE))
