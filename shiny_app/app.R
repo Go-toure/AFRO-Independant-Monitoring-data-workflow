@@ -52,17 +52,12 @@ tab_explore <- nav_panel("Explore", value = "explorer",
   div(class = "subtabs", sub_tabs("ex_sub",
     nav_panel("Charts", value = "charts",
       layout_columns(
-        col_widths = c(6, 6), gap = "14px",
+        col_widths = c(12, 12), gap = "14px",
         card(full_screen = TRUE,
-             card_header("Vaccination coverage"),
-             div(class = "d-flex flex-wrap column-gap-4 px-3 pt-2", style = "font-size:.82rem;",
-                 radioButtons("ex_by", "Show by",
-                              choices = c("Country" = "area", "Response" = "response", "Round" = "round"),
-                              selected = "area", inline = TRUE, width = "auto"),
-                 radioButtons("ex_measure", "Measure",
-                              choices = c("Children vaccinated (%)" = "cv", "Districts at 95%+ (%)" = "p95"),
-                              selected = "cv", inline = TRUE, width = "auto")),
-             plotlyOutput("chart_cov_bands", height = "380px")),
+             card_header("Districts at 95%+ coverage, by country and month"),
+             im_cv95_legend(),
+             uiOutput("cov_narrative"),
+             uiOutput("cov_stack_ui")),
         card(full_screen = TRUE,
              card_header("Top missed-child reasons"),
              plotlyOutput("chart_reasons", height = "380px")))),
@@ -83,10 +78,7 @@ tab_qc <- nav_panel("Quality", value = "qc",
   div(class = "sec-sub mb-2", "Flags from denominator checks, reconciliation, and social mobilization analytics"),
   div(class = "subtabs", sub_tabs("qc_sub",
     nav_panel("Overview", value = "overview",
-      layout_columns(
-        col_widths = c(6, 6), gap = "14px",
-        card(full_screen = TRUE, card_header("QC flags by type"), plotlyOutput("chart_qc_bar", height = "300px")),
-        card(full_screen = TRUE, card_header("SM gap flags by country"), plotlyOutput("chart_sm_gap_bar", height = "300px")))),
+      uiOutput("qc_overview_ui")),
     nav_panel("Flagged records", value = "flagged",
       card(full_screen = TRUE,
         card_header("Flagged records"),
@@ -589,81 +581,39 @@ server <- function(input, output, session) {
   })
 
   # Coverage chart ---------------------------------------------------------------
-  # One bar per group (country -- or province once the data is narrowed to a single
-  # country -- or response, or round number). Measure: % of children found
-  # vaccinated, or % of districts that reached 95% coverage.
-  output$chart_cov_bands <- renderPlotly({
+  # One box per country and campaign month, coloured by the share of its monitored districts that
+  # reached 95% coverage (R/cv95_stack.R, same chart as the AFRO-Dash IM overview), with a plain
+  # reading of it ("What to review") built from the same table.
+  cov_cm_tbl <- reactive({
     df <- active(); req(df)
-    if (!all(c("u5_fm","u5_present") %in% names(df))) return(NULL)
-    by      <- if (is.null(input$ex_by)) "area" else input$ex_by
-    measure <- if (is.null(input$ex_measure)) "cv" else input$ex_measure
-    lvl <- switch(by,
-      response = "response",
-      round    = "roundnumber",
-      if ("country" %in% names(df) && n_distinct(df$country, na.rm = TRUE) == 1 && "province" %in% names(df))
-        "province" else "country")
-    if (!lvl %in% names(df)) return(NULL)
-    lvl_name <- switch(lvl, roundnumber = "round", lvl)
-    bands <- c("Below 80%", "80\u201389%", "90\u201394%", "95% or more")
-    cols  <- c("#C0392B", "#F0A04B", "#8DB9D9", "#2E8B57")
-    d <- data.frame(area    = as.character(df[[lvl]]),
-                    present = as.numeric(df$u5_present),
-                    fm      = as.numeric(df$u5_fm), stringsAsFactors = FALSE)
-    d <- d[!is.na(d$area) & nzchar(d$area) & !is.na(d$present) & d$present > 0 & !is.na(d$fm), , drop = FALSE]
-    req(nrow(d) > 0)
-    d$missed <- pmax(d$present - d$fm, 0)
-    d$hit95  <- round(pmin(d$fm / d$present, 1), 3) >= 0.95
-    tot <- d %>% group_by(area) %>%
-      summarise(present = sum(present), fm = sum(fm), missed = sum(missed),
-                n = n(), n95 = sum(hit95), .groups = "drop") %>%
-      mutate(cv = pmin(fm / present, 1), p95 = n95 / n,
-             val = if (measure == "p95") p95 else cv)
-    tot <- if (by == "round") tot[order(suppressWarnings(as.numeric(gsub("\\D", "", tot$area))), tot$area), , drop = FALSE]
-           else tot[order(tot$val), , drop = FALSE]
-    shown_all <- nrow(tot)
-    tot <- head(tot, 30)
-    what <- if (measure == "p95") "Districts that reached 95% coverage (%)" else "Children found vaccinated (%)"
-    ttl  <- paste0(what, ", by ", lvl_name,
-                   if (shown_all > nrow(tot)) paste0(" \u2013 ", nrow(tot), " of ", shown_all, " shown") else "")
-    hov <- if (measure == "p95")
-      "<b>%{y}</b><br>%{x:.1%} of districts reached 95%<br>(%{customdata[0]:,} of %{customdata[1]:,} district results)<extra></extra>"
-    else
-      "<b>%{y}</b><br>%{x:.1%} of the children checked were vaccinated<br>Children missed: %{customdata[0]:,}<br>Children checked: %{customdata[1]:,}<extra></extra>"
-    cd <- if (measure == "p95") cbind(tot$n95, tot$n) else cbind(round(tot$missed), round(tot$present))
-    p <- plot_ly()
-    if (measure == "p95") {
-      p <- p %>% add_bars(x = tot$val, y = tot$area, orientation = "h", showlegend = FALSE,
-                          marker = list(color = "#005C97"),
-                          text = scales::percent(round(tot$val, 3), accuracy = 0.1), textposition = "outside",
-                          cliponaxis = FALSE, textfont = list(size = 11, color = "#1A2637"),
-                          customdata = cd, hovertemplate = hov)
-    } else {
-      tot$band <- cut(round(tot$val, 3), breaks = c(-Inf, 0.80, 0.90, 0.95, Inf), labels = bands, right = FALSE)
-      for (i in seq_along(bands)) {
-        idx <- which(tot$band == bands[i]); if (!length(idx)) next
-        p <- p %>% add_bars(x = tot$val[idx], y = tot$area[idx], name = bands[i], orientation = "h",
-                            marker = list(color = cols[i]),
-                            text = scales::percent(round(tot$val[idx], 3), accuracy = 0.1), textposition = "outside",
-                            cliponaxis = FALSE, textfont = list(size = 11, color = "#1A2637"),
-                            customdata = cd[idx, , drop = FALSE], hovertemplate = hov)
-      }
-    }
-    p <- p %>% im_layout(.title = ttl, .filename = "IM_coverage",
-                    xaxis = list(title = "", tickformat = ".0%", range = c(0, 1.1),
-                                 tickvals = c(0, .2, .4, .6, .8, 1)),
-                    yaxis = list(title = "", automargin = TRUE, categoryorder = "array",
-                                 categoryarray = rev(tot$area)),
-                    margin = list(l = 20, r = 20, t = 46, b = 70))
-    if (measure == "cv") {
-      p <- p %>% layout(legend = list(orientation = "h", x = 0, y = -0.12, traceorder = "normal",
-                                      bgcolor = "rgba(0,0,0,0)", bordercolor = "rgba(0,0,0,0)"),
-                        shapes = list(list(type = "line", x0 = 0.95, x1 = 0.95, y0 = 0, y1 = 1, yref = "paper",
-                                           line = list(color = "#6C7A8D", width = 1, dash = "dot"))),
-                        annotations = list(list(x = 0.95, y = 1, yref = "paper", text = "95% target", showarrow = FALSE,
-                                                xanchor = "right", yanchor = "bottom",
-                                                font = list(size = 10, color = "#6C7A8D"))))
-    }
-    p
+    im_cv95_country_month(df, date_col_of(df))
+  })
+  output$cov_narrative <- renderUI({
+    df <- active(); req(df)
+    tbl <- cov_cm_tbl()
+    if (is.null(tbl) || !nrow(tbl))
+      return(div(class = "px-3 py-2", style = "color:#5b6675;font-size:.88rem;",
+                 "No coverage result with a campaign date for the current filters."))
+    im_cv95_narrative(df, date_col_of(df), tbl)
+  })
+  output$cov_stack_ui <- renderUI({
+    tbl <- cov_cm_tbl()
+    h <- if (is.null(tbl) || !nrow(tbl)) 120 else im_cv95_stack_height(tbl)
+    plotlyOutput("chart_cov_stack", height = paste0(h, "px"))
+  })
+  output$chart_cov_stack <- renderPlotly({
+    tbl <- cov_cm_tbl(); req(tbl, nrow(tbl) > 0)
+    g <- im_cv95_stack_gg(tbl); req(g)
+    h <- im_cv95_stack_height(tbl)
+    suppressWarnings(plotly::ggplotly(g, tooltip = "text")) %>%
+      plotly::layout(showlegend = FALSE,
+                     yaxis = list(showticklabels = FALSE, ticks = "", showgrid = FALSE, zeroline = FALSE, title = ""),
+                     xaxis = list(showgrid = FALSE, zeroline = FALSE, title = ""),
+                     hoverlabel = list(bgcolor = "#14454F", font = list(color = "white"))) %>%
+      plotly::config(displaylogo = FALSE,
+                     modeBarButtonsToRemove = list("lasso2d", "select2d", "autoScale2d"),
+                     toImageButtonOptions = list(format = "png", filename = "IM_cv95_by_month",
+                                                 height = h, width = 1100, scale = 2))
   })
 
   output$chart_reasons <- renderPlotly({
@@ -732,6 +682,20 @@ server <- function(input, output, session) {
     session$sendCustomMessage("countUp", list(id="qv_review", v=review_flag, ms=700))
     session$sendCustomMessage("countUp", list(id="qv_sm_pri", v=sm_pri,      ms=700))
     session$sendCustomMessage("countUp", list(id="qv_sm_gap", v=sm_gap,      ms=700))
+  })
+
+  # Overview of the Quality tab: the "SM gap flags by country" chart is shown only when the data has
+  # social mobilization gap flags; otherwise the QC chart takes the whole width and says so.
+  output$qc_overview_ui <- renderUI({
+    df <- qc_data(); req(df)
+    has_sm <- all(c("country", "sm_gap_flag") %in% names(df)) && any(df$sm_gap_flag == 1, na.rm = TRUE)
+    qc_card <- card(full_screen = TRUE, card_header("QC flags by type"), plotlyOutput("chart_qc_bar", height = "300px"),
+      if (!has_sm) card_footer(class = "small text-muted", "No social mobilization gap flags in the current data."))
+    if (has_sm)
+      layout_columns(col_widths = c(6, 6), gap = "14px", qc_card,
+        card(full_screen = TRUE, card_header("SM gap flags by country"), plotlyOutput("chart_sm_gap_bar", height = "300px")))
+    else
+      layout_columns(col_widths = 12, gap = "14px", qc_card)
   })
 
   output$chart_qc_bar <- renderPlotly({
