@@ -99,4 +99,15 @@ div.dataTables_scrollBody{border-bottom:0!important;}
 .im-light-tbl div.dataTables_scrollHead{border-bottom:0!important;}
 .im-light-tbl table.table>:not(:first-child){border-top:0!important;}
 .im-light-tbl table.table>thead{border-bottom-color:transparent!important;}
+/* ---- match the LQAS app: flat cards and tiles, no accent bars, no lift on hover ---- */
+.kpi2{min-height:0!important;border-radius:10px!important;padding:12px 16px!important;border:1px solid var(--line)!important;border-top:1px solid var(--line)!important;box-shadow:none!important;background:#fff!important;display:block!important;}
+.kpi2:hover{transform:none!important;box-shadow:none!important;}
+.kpi2-label{font-size:.68rem!important;letter-spacing:.06em!important;font-weight:600!important;color:var(--mut)!important;}
+.kpi2-body{margin-top:4px!important;}
+.kpi2-val{font-size:1.2rem!important;font-weight:700!important;line-height:1.15!important;letter-spacing:0!important;color:var(--ink)!important;}
+.kpi2-sub,.kpi2-body>div:not(.kpi2-val){font-size:.8rem;color:var(--mut)!important;}
+.card>.card-header{border-top:0!important;background:#fff!important;font-weight:600;color:var(--ink);}
+.card:hover{box-shadow:none!important;}
+.card{animation:none!important;}
+.kpi2-val.kpi2-long{font-size:.95rem!important;}
 "

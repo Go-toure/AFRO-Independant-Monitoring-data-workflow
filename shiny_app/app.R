@@ -449,8 +449,8 @@ server <- function(input, output, session) {
   home_tile <- function(label, value, sub, accent)
     div(class = "col", div(class = "kpi2", style = paste0("--kpi-accent:", accent, ";"),
       div(class = "kpi2-label", label),
-      div(class = "kpi2-body", div(class = "kpi2-val", style = paste0("font-size:", if (nchar(paste(as.character(value), collapse = "")) > 16) ".82rem" else "1.2rem", ";overflow-wrap:anywhere;"), value),
-          div(style = "font-size:.67rem;color:var(--muted);margin-top:3px;position:relative;z-index:1;", sub))))
+      div(class = "kpi2-body", div(class = paste("kpi2-val", if (nchar(paste(as.character(value), collapse = "")) > 16) "kpi2-long"), style = "overflow-wrap:anywhere;", value),
+          div(style = "font-size:.8rem;color:var(--muted);position:relative;z-index:1;", sub))))
   home_cv <- function(df) {                                  # coverage of the lots with a usable denominator
     if (is.null(df) || !all(c("u5_fm", "u5_present") %in% names(df))) return(NULL)
     p <- suppressWarnings(as.numeric(df$u5_present)); f <- suppressWarnings(as.numeric(df$u5_fm)); ok <- !is.na(p) & p > 0 & !is.na(f)
@@ -571,7 +571,7 @@ server <- function(input, output, session) {
       div(class = "col", div(class = "kpi2", style = paste0("--kpi-accent:", accent, ";"),
         div(class = "kpi2-label", label),
         div(class = "kpi2-body", div(class = "kpi2-val", value),
-            div(style = "font-size:.67rem;color:var(--muted);margin-top:3px;position:relative;z-index:1;", sub))))
+            div(style = "font-size:.8rem;color:var(--muted);position:relative;z-index:1;", sub))))
     n_ctry <- if ("country"  %in% names(df)) n_distinct(df$country,  na.rm = TRUE) else NA
     n_resp <- if ("response" %in% names(df)) n_distinct(df$response, na.rm = TRUE) else NA
     n_rnd  <- if ("roundnumber" %in% names(df)) n_distinct(df$roundnumber, na.rm = TRUE) else NA
