@@ -56,7 +56,8 @@ tab_explore <- nav_panel("Explore", value = "explorer",
         card(full_screen = TRUE,
              card_header("Districts at 95%+ coverage, by country and month"),
              im_cv95_legend(),
-             uiOutput("cov_narrative"),
+             div(class = "px-3 pb-1", style = "font-size:.8rem;color:#5b6675;",
+                 "What to review, country by country, is listed in the Quality tab (Overview)."),
              uiOutput("cov_stack_ui")),
         card(full_screen = TRUE,
              card_header("Top missed-child reasons"),
@@ -588,14 +589,6 @@ server <- function(input, output, session) {
     df <- active(); req(df)
     im_cv95_country_month(df, date_col_of(df))
   })
-  output$cov_narrative <- renderUI({
-    df <- active(); req(df)
-    tbl <- cov_cm_tbl()
-    if (is.null(tbl) || !nrow(tbl))
-      return(div(class = "px-3 py-2", style = "color:#5b6675;font-size:.88rem;",
-                 "No coverage result with a campaign date for the current filters."))
-    im_cv95_narrative(df, date_col_of(df), tbl)
-  })
   output$cov_stack_ui <- renderUI({
     tbl <- cov_cm_tbl()
     h <- if (is.null(tbl) || !nrow(tbl)) 120 else im_cv95_stack_height(tbl)
@@ -691,11 +684,17 @@ server <- function(input, output, session) {
     has_sm <- all(c("country", "sm_gap_flag") %in% names(df)) && any(df$sm_gap_flag == 1, na.rm = TRUE)
     qc_card <- card(full_screen = TRUE, card_header("QC flags by type"), plotlyOutput("chart_qc_bar", height = "300px"),
       if (!has_sm) card_footer(class = "small text-muted", "No social mobilization gap flags in the current data."))
-    if (has_sm)
+    # What to review: the countries and campaign months whose districts fell short of 95% coverage (R/cv95_stack.R)
+    tbl  <- im_cv95_country_month(df, date_col_of(df))
+    narr <- if (!is.null(tbl) && nrow(tbl)) im_cv95_narrative(df, date_col_of(df), tbl, heading = FALSE)
+    rev_card <- if (!is.null(narr))
+      card(card_header("What to review: coverage by country and campaign month"), narr)
+    cols <- if (has_sm)
       layout_columns(col_widths = c(6, 6), gap = "14px", qc_card,
         card(full_screen = TRUE, card_header("SM gap flags by country"), plotlyOutput("chart_sm_gap_bar", height = "300px")))
     else
       layout_columns(col_widths = 12, gap = "14px", qc_card)
+    tagList(rev_card, cols)
   })
 
   output$chart_qc_bar <- renderPlotly({
