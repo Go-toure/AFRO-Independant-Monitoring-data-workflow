@@ -19,7 +19,7 @@ who_theme <- bs_theme(
   success="#27AE60", warning="#E8730A", danger="#C0392B",
   base_font    = font_google("Inter"),
   heading_font = font_google("Inter", wght="700"),
-  "navbar-bg"="#003F6B"
+  "navbar-bg"="#ffffff"
 )
 
 # ── AI ASSISTANT WIDGET UI ── moved to R/ai_assistant_tools.R (auto-sourced by Shiny; defines ai_assistant_widget_ui) ──
@@ -28,20 +28,21 @@ who_theme <- bs_theme(
 ui <- page_navbar(
   title = div(
     style="display:flex;align-items:center;gap:12px;",
-    bs_icon("globe-europe-africa", size="1.5rem", style="color:#fff;"),
+    bs_icon("globe-europe-africa", size="1.5rem", style="color:#009ADE;"),
     div(
-      div(style="color:#fff;font-weight:800;font-size:1.05rem;letter-spacing:-.01em;",
+      div(style="color:#1d2b36;font-weight:800;font-size:1.05rem;letter-spacing:-.01em;",
           "SIA Data Operation Center"),
-      div(style="color:rgba(255,255,255,.55);font-size:.68rem;font-weight:500;letter-spacing:.05em;margin-top:-2px;",
+      div(style="color:#5f6f7c;font-size:.68rem;font-weight:500;letter-spacing:.05em;margin-top:-2px;",
           "WHO AFRO INDEPENDENT MONITORING")
     )
   ),
-  theme  = who_theme, id = "nav",
+  theme  = who_theme, id = "nav", bg = "#FFFFFF", inverse = FALSE,
   window_title = "SIA Data Operation Center",
   header = tagList(
     useShinyjs(),
     tags$head(
       tags$style(HTML(CSS)),
+      tags$style(HTML(LIGHT_CSS)),   # light look (R/light_theme.R): delete this line to return to the dark look
       tags$script(HTML(JS)),
       tags$link(
         rel="stylesheet",
@@ -60,7 +61,7 @@ ui <- page_navbar(
     layout_sidebar(
       sidebar = sidebar(
         width=275, open=TRUE,
-        div(class="sec-title", style="color:#fff;font-size:.95rem;margin-bottom:14px;",
+        div(class="sec-title", style="font-size:.95rem;margin-bottom:14px;",
             hdr_icon("funnel-fill", "Filters")),
 
         selectInput("f_block",   "AFRO Block",   c("All","LCB","WA","DRC","CEA","ESA")),
