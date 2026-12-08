@@ -38,13 +38,14 @@ tab_home <- nav_panel("Home", value = "home",
 
 tab_explore <- nav_panel("Explore", value = "explorer",
   card(class = "filters", card_body(
-    div(class = "row row-cols-1 row-cols-md-3 row-cols-xl-6 g-2",
-      div(class = "col", selectInput("f_block",   "AFRO Block",   c("All","LCB","WA","DRC","CEA","ESA"), width = "100%")),
-      div(class = "col", selectInput("f_country", "Country",      "All", width = "100%")),
-      div(class = "col", selectInput("f_vaccine", "Vaccine Type", "All", width = "100%")),
-      div(class = "col", selectInput("f_resp",    "Response",     "All", width = "100%")),
-      div(class = "col", dateRangeInput("f_dates", "Date Range", start = as.Date("2015-01-01"), end = Sys.Date() + 366, width = "100%")),
-      div(class = "col", selectInput("f_qc", "QC Status", c("All","Clean only","Flagged only"), width = "100%"))),
+    div(class = "row g-2",
+      div(class = "col-6 col-md-4 col-xl", selectInput("f_block",   "AFRO Block",   c("All","LCB","WA","DRC","CEA","ESA"), width = "100%")),
+      div(class = "col-6 col-md-4 col-xl", selectInput("f_country", "Country",      "All", width = "100%")),
+      div(class = "col-6 col-md-4 col-xl", selectInput("f_year",    "Year",         "All", width = "100%")),
+      div(class = "col-6 col-md-4 col-xl", selectInput("f_vaccine", "Vaccine Type", "All", width = "100%")),
+      div(class = "col-6 col-md-4 col-xl", selectInput("f_resp",    "Response",     "All", width = "100%")),
+      div(class = "col-12 col-md-6 col-xl-3", dateRangeInput("f_dates", "Date Range", start = as.Date("2015-01-01"), end = Sys.Date() + 366, width = "100%")),
+      div(class = "col-6 col-md-4 col-xl", selectInput("f_qc", "QC Status", c("All","Clean only","Flagged only"), width = "100%"))),
     div(class = "d-flex justify-content-end gap-2 mt-1",
       actionButton("btn_reset", "Reset", class = "step-btn small-btn"),
       actionButton("btn_apply", "Apply filters", class = "dl-btn")))),
@@ -347,6 +348,9 @@ server <- function(input, output, session) {
     if (!is.na(dc)) {
       v <- as.Date(df[[dc]]); v <- v[!is.na(v)]
       if (length(v)) updateDateRangeInput(session,"f_dates", start=min(v), end=max(v))
+      # Year: the calendar years of the campaign dates, newest first
+      yrs <- sort(unique(as.integer(format(v, "%Y"))), decreasing = TRUE)
+      updateSelectInput(session, "f_year", choices = c("All", yrs), selected = "All")
     }
   })
 
@@ -381,6 +385,9 @@ server <- function(input, output, session) {
     if (!is.na(dc)) {
       d <- as.Date(df[[dc]])
       df <- df[!is.na(d) & d>=input$f_dates[1] & d<=input$f_dates[2], ]
+      yr_val <- input$f_year
+      if (!is.null(yr_val) && nzchar(yr_val) && yr_val != "All")
+        df <- df[as.integer(format(as.Date(df[[dc]]), "%Y")) == as.integer(yr_val), ]
     }
 
     qc_val <- input$f_qc
@@ -414,6 +421,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$btn_reset, {
     updateSelectInput(session, "f_block",   selected="All")
+    updateSelectInput(session, "f_year",    selected="All")
     updateSelectInput(session, "f_vaccine", selected="All")
     updateSelectInput(session, "f_resp",    selected="All")
     updateSelectInput(session, "f_qc",      selected="All")
