@@ -2163,6 +2163,27 @@ run_cleaning_pipeline <- function(
   } else {
     log_warn("AFROGDB reference not found at {ref_dir}; geo_code not added")
   }
+  # STEP 9.3: Ethiopia: fill a missing geo_code from the woreda.
+  # AFROGDB holds Ethiopia at zone level and the zone typed on the forms often does not match,
+  # but the builder gives each row an OCHA woreda_code, and AFRO-Geo-Reference/reference/ethiopia_woreda_to_zone.csv
+  # gives the zone geo_code of each woreda. Only blanks are filled: a geo_code found by name is never changed.
+  tryCatch({
+    wz_file <- file.path(ref_dir, "reference", "ethiopia_woreda_to_zone.csv")
+    if (file.exists(wz_file) && all(c("woreda_code", "geo_code") %in% names(data))) {
+      wz <- utils::read.csv(wz_file, colClasses = "character", encoding = "UTF-8", check.names = FALSE, na.strings = character(0))
+      miss <- (is.na(data$geo_code) | !nzchar(data$geo_code)) & !is.na(data$woreda_code) & nzchar(data$woreda_code)
+      wm <- match(data$woreda_code, wz$woreda_pcode)
+      fill <- miss & !is.na(wm) & !is.na(wz$zone_geo_code[wm]) & nzchar(wz$zone_geo_code[wm])
+      if (any(fill)) {
+        data$geo_code[fill] <- wz$zone_geo_code[wm[fill]]
+        if ("geo_match" %in% names(data)) {
+          data$geo_match <- as.character(data$geo_match)
+          data$geo_match[fill] <- "woreda to zone (OCHA)"
+        }
+        log_info("Ethiopia: geo_code filled from the woreda for {sum(fill)} rows")
+      }
+    }
+  }, error = function(e) log_warn("Ethiopia woreda-to-zone fill skipped: {conditionMessage(e)}"))
   data <- data %>% select(-any_of(c("province_src", "district_src")))
 
   # STEP 9.5: Validate before publishing

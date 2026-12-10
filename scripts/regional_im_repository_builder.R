@@ -2619,15 +2619,19 @@ apply_ethiopia_6839_vaccine_override <- function(df) {
 # they keep the name typed on the form and get no code.
 # Adds columns Woreda and Woreda_code; the zone stays in District.
 # Other forms are not touched.
+# ETHIOPIA (form 18836, AFRO template from Nov 2026): the woreda has its own field
+# ("Woreda") and "facility" holds the health facility, so the woreda is read from
+# "Woreda" and linked with the same file (one row per typed zone + woreda pair).
 # ============================================================
-add_ethiopia_woreda_keys <- function(data) {
-  if (!all(c("District", "facility") %in% names(data))) {
-    message("[woreda] Ethiopia 6839: District/facility column missing -- woreda not added")
+add_ethiopia_woreda_keys <- function(data, form = "6839") {
+  fac_col <- if (identical(form, "18836")) "Woreda" else "facility"
+  if (!all(c("District", fac_col) %in% names(data))) {
+    message("[woreda] Ethiopia ", form, ": District/", fac_col, " column missing -- woreda not added")
     return(data)
   }
   norm_txt <- function(x) stringr::str_squish(toupper(as.character(x)))
   zone <- norm_txt(data$District)
-  fac <- norm_txt(data$facility)
+  fac <- norm_txt(data[[fac_col]])
   fac[!is.na(fac) & fac == ""] <- NA_character_
   data$Woreda <- fac
   data$Woreda_code <- NA_character_
@@ -2641,8 +2645,8 @@ add_ethiopia_woreda_keys <- function(data) {
     has <- !is.na(m) & nzchar(xw$woreda_pcode[m])
     data$Woreda[has] <- xw$woreda[m[has]]
     data$Woreda_code[has] <- xw$woreda_pcode[m[has]]
-    message(sprintf("[woreda] Ethiopia 6839: woreda code found for %.1f%% of records",
-                    100 * mean(has)))
+    message(sprintf("[woreda] Ethiopia %s: woreda code found for %.1f%% of records",
+                    form, 100 * mean(has)))
   } else {
     message("[woreda] Woreda link file not found at ", xw_file,
             " -- woreda names kept as typed on the form, no woreda code")
@@ -2684,6 +2688,12 @@ apply_country_specific_transformations <- function(data, file_name, qc_output_fo
   if (startsWith(file_name, "6839")) {
     data <- derive_ethiopia_6839_response_round(data, qc_output_folder)
     data <- add_ethiopia_woreda_keys(data)
+  }
+
+  # Ethiopia (form 18836, AFRO template): Response/roundNumber are captured once per
+  # submission, so only the woreda link is needed (the woreda comes from the "Woreda" field).
+  if (startsWith(file_name, "18836")) {
+    data <- add_ethiopia_woreda_keys(data, form = "18836")
   }
 
   data
